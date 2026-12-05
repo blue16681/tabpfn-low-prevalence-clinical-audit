@@ -37,12 +37,10 @@ tabpfn-low-prevalence-clinical-audit/
 │   ├── run_exp17b_lrcv_nll.py                    # LogReg-CV inner-CV scoring audit (Accuracy vs. NLL)
 │   ├── run_exp17c_physionet_oof_preds.py         # Export concatenated 5-fold OOF predictions for PhysioNet-Sepsis
 │   ├── run_exp17d_physionet_tabpfn_recal.py     # Re-run the CPU-only post-hoc recalibration ablation
-│   ├── plot_fig4_aiim.py                        # Reproduce AIIM Figure 4 with the TabPFN-Cal overlay
 │   ├── analyze_exp16a.py                         # Statistical summaries for Experiment A & B
 │   ├── analyze_exp16b.py                         # Statistical summaries for external benchmark
 │   ├── analyze_exp17.py                          # Confirmatory 4-family Wilcoxon + Holm-Bonferroni & calibration tables
-│   ├── plot_manuscript_figures.py                # Reproduce all 4 publication-grade vector figures (Figures 1–4)
-│   └── run_exp{04,08,09,10,15}_*.py              # Shared preprocessing, metrics, and utility modules imported by exp16–17
+│   └── run_exp{04,08,10,15}_*.py              # Shared preprocessing, metrics, and utility modules imported by exp16–17
 └── results/
     └── metrics/
         ├── 16a_fixed_causal_mechanisms.json      # Locked Experiment A & B outputs
@@ -51,7 +49,7 @@ tabpfn-low-prevalence-clinical-audit/
         ├── 17d_physionet_tabpfn_recal.json     # Locked recalibration metrics and per-fold parameters
         └── checkpoints_17/
             ├── physionet_5fold_oof_preds.npz    # Locked 5-fold OOF predictions (N=19,673)
-            └── physionet_oof_fold{1..5}.npz      # Held-out row indices for Exp 17d and AIIM Figure 4
+            └── physionet_oof_fold{1..5}.npz      # Held-out row indices for Exp 17d
 ```
 
 ---
@@ -74,23 +72,19 @@ pip install -r requirements.txt
 
 ## CPU-Only Reproduction
 
-Use the included locked results to rerun the statistical summaries and regenerate the figures without GPU training.
-The repository does not store pre-rendered figures. The plotting scripts create `manuscript/figures/` locally and save each figure as PDF, PNG, and SVG.
-For this CPU-only workflow, the tested dependencies are NumPy 1.26.4, SciPy 1.13.1, scikit-learn 1.5.2, and Matplotlib 3.8.4.
+Use the included locked results to rerun the statistical summaries and Exp 17d recalibration on a CPU.
+For this CPU-only workflow, the tested dependencies are NumPy 1.26.4, SciPy 1.13.1, and scikit-learn 1.5.2.
 
 ```bash
-python -m pip install numpy==1.26.4 scipy==1.13.1 scikit-learn==1.5.2 matplotlib==3.8.4
+python -m pip install numpy==1.26.4 scipy==1.13.1 scikit-learn==1.5.2
 ```
 
 ```bash
-# 1. Reproduce statistical analyses & confirmatory 4-family Holm-Bonferroni tests
+# Reproduce statistical analyses and confirmatory 4-family Holm-Bonferroni tests
+mkdir -p results/reproduction_reports
 python scripts/analyze_exp16a.py
 python scripts/analyze_exp16b.py
 python scripts/analyze_exp17.py
-
-# 2. Generate Figures 1–4 and the AIIM version of Figure 4
-python scripts/plot_manuscript_figures.py --figs 1 2 3 4
-python scripts/plot_fig4_aiim.py
 ```
 
 To rerun the Exp 17d calibration fits and 2,000-draw paired bootstraps on a CPU, run the following command. It uses the included OOF predictions and held-out row indices and can take several minutes. The index archives contain only `te_idx` arrays reconstructed from the public OOF labels with the original split seed (91311).

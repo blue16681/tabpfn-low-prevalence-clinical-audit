@@ -12,7 +12,8 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.datasets import fetch_openml
 from sklearn.impute import SimpleImputer
-from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
+from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold, train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import resample
@@ -20,18 +21,77 @@ from tabpfn import TabPFNClassifier
 from xgboost import XGBClassifier
 
 from run_exp04_m01_smoke import CHECKPOINT, SEED
-from run_exp09_m01_esophageal_mechanism_ablation import (
-    LGBM_PARAM_DIST,
-    XGB_PARAM_DIST,
-    fit_eval_model,
-    score_probs,
-    tune_search,
-)
+from run_exp08_m01_esophageal_low_prevalence import compute_ece, top_k_metrics
 
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results" / "metrics" / "10_low_prevalence_repeatability.json"
 N_BOOTSTRAPS = 5
+N_HPO_ITER = 25
+
+# Aligned with Shaktah et al. (2026) Table 2 LightGBM search space
+LGBM_PARAM_DIST = {
+    "n_estimators": [50, 100, 150, 200, 300, 500],
+    "learning_rate": [0.01, 0.03, 0.05, 0.1, 0.2],
+    "num_leaves": [15, 31, 63, 127],
+    "max_depth": [-1, 3, 5, 7, 10],
+    "min_child_samples": [5, 10, 20, 50],
+    "subsample": [0.6, 0.8, 1.0],
+    "colsample_bytree": [0.6, 0.8, 1.0],
+}
+
+XGB_PARAM_DIST = {
+    "n_estimators": [50, 100, 150, 200, 300, 500],
+    "learning_rate": [0.01, 0.03, 0.05, 0.1, 0.2],
+    "max_depth": [2, 3, 4, 5, 6, 8],
+    "min_child_weight": [1, 3, 5, 10],
+    "subsample": [0.6, 0.8, 1.0],
+    "colsample_bytree": [0.6, 0.8, 1.0],
+    "reg_lambda": [1.0, 3.0, 5.0, 10.0],
+}
+
+
+def score_probs(y_test: np.ndarray, p: np.ndarray, elapsed: float) -> dict:
+    p2, r2 = top_k_metrics(y_test, p, 0.02)
+    p5, r5 = top_k_metrics(y_test, p, 0.05)
+    return {
+        "auroc": float(roc_auc_score(y_test, p)),
+        "auprc": float(average_precision_score(y_test, p)),
+        "brier": float(brier_score_loss(y_test, p)),
+        "ece_10bin": compute_ece(y_test, p, 10),
+        "mean_pred_prob": float(np.mean(p)),
+        "precision_at_top_2pct": p2,
+        "recall_at_top_2pct": r2,
+        "precision_at_top_5pct": p5,
+        "recall_at_top_5pct": r5,
+        "fit_predict_seconds": float(elapsed),
+    }
+
+
+def fit_eval_model(model, X_train, y_train, X_test, y_test) -> dict:
+    start = time.perf_counter()
+    model.fit(X_train, y_train)
+    p = model.predict_proba(X_test)[:, list(model.classes_).index(1)]
+    elapsed = time.perf_counter() - start
+    return score_probs(y_test, p, elapsed)
+
+
+def tune_search(estimator, param_dist, scoring: str, X_train, y_train, seed: int):
+    cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)
+    search = RandomizedSearchCV(
+        estimator=estimator,
+        param_distributions=param_dist,
+        n_iter=N_HPO_ITER,
+        scoring=scoring,
+        cv=cv,
+        n_jobs=-1,
+        random_state=seed,
+        refit=True,
+    )
+    start = time.perf_counter()
+    search.fit(X_train, y_train)
+    elapsed = time.perf_counter() - start
+    return search.best_estimator_, search.best_params_, float(elapsed)
 
 
 def load_openml_binary(data_id: int, positive_label: str):
