@@ -1,11 +1,11 @@
-# Beyond Discrimination: Auditing Pipeline Biases and Clinical Utility of Tabular Foundation Models in Low-Prevalence Prediction
+# When Do Tabular Foundation Models Outperform Trees in Low-Prevalence Clinical Prediction? A Methodological Audit of Resampling Artifacts, Local Recalibration, and Compute Boundaries
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB.svg)](https://www.python.org/)
 [![PyTorch 2.5](https://img.shields.io/badge/PyTorch-2.5.1%2Bcu121-EE4C2C.svg)](https://pytorch.org/)
 [![TabPFN v2.5](https://img.shields.io/badge/TabPFN-v2.5%20(6.0.5)-0072B2.svg)](https://github.com/PriorLabs/TabPFN)
 
-Official reproducibility repository for the manuscript *"Beyond Discrimination: Auditing Pipeline Biases and Clinical Utility of Tabular Foundation Models in Low-Prevalence Prediction"* (Zijie Lan, School of Future Technology, Xi'an Jiaotong University; ORCID: [0009-0007-5424-3955](https://orcid.org/0009-0007-5424-3955)).
+Official reproducibility repository for the manuscript *"When Do Tabular Foundation Models Outperform Trees in Low-Prevalence Clinical Prediction? A Methodological Audit of Resampling Artifacts, Local Recalibration, and Compute Boundaries"* (Zijie Lan, School of Future Technology, Xi'an Jiaotong University; ORCID: [0009-0007-5424-3955](https://orcid.org/0009-0007-5424-3955)).
 
 ---
 
@@ -16,7 +16,7 @@ Official reproducibility repository for the manuscript *"Beyond Discrimination: 
    - *Multi-center hospital-site shortcut leakage*: Retaining the hospital-site indicator in merged UCI Heart-CAD inflates apparent AUPRC and masks true ranking; removing it reverses the winner to log-loss-tuned logistic regression (`LogReg-CV`).
    - *Misspecified linear inner-CV scoring*: Switching `LogisticRegressionCV` from default classification accuracy to proper negative log-likelihood (`neg_log_loss`) eliminates severe logit compression across low-prevalence cohorts.
 2. **Leakage-Free 9-Cohort Clinical Benchmark (Single Consumer GPU):** Evaluates **TabPFN v2.5** against symmetrically tuned GBDTs (**CatBoost**, **LightGBM**, **XGBoost**) and regularized linear baselines (**LogReg-CV**, **LogReg-Def**) across 9 public clinical cohorts ($N = 470\text{--}19,673$; prevalence $1.90\%\text{--}14.89\%$), stratified into Diagnostic Anchors ($M = 2$), Reused Exploratory ($M = 1$), and Zero-Overlap External cohorts ($M = 6$, including 19,673 PhysioNet ICU sepsis patients) under 4-family Holm--Bonferroni correction.
-3. **Sparse-Event Calibration & Clinical Net Benefit:** Demonstrates that 1-parameter out-of-fold temperature scaling (`-Temp`) outperforms 2-parameter Platt scaling (`-Platt`) in 19/27 cohort $\times$ GBDT pairs while preserving AUPRC rankings, and shows that on large-scale ICU sepsis ($N = 19,673$), TabPFN v2.5 leads discrimination (AUPRC/AUROC) yet trails lightweight GBDTs in prevalence-threshold net benefit (`NB@1π`) due to positive calibration intercept shift (+0.518) and 12--15$\times$ slower single-GPU inference.
+3. **Sparse-Event Calibration & Clinical Net Benefit:** Demonstrates that 1-parameter out-of-fold temperature scaling (`-Temp`) outperforms 2-parameter Platt scaling (`-Platt`) in 19/27 cohort $\times$ GBDT pairs while preserving AUPRC rankings, and examines local recalibration on PhysioNet-Sepsis ($N = 19,673$). In a retrospective, non-nested leave-one-fold-out ablation on 5-fold out-of-fold predictions, TabPFN-Cal increased prevalence-threshold net benefit from 0.01413 to 0.01607 without changing per-fold discrimination. TabPFN-Temp had the highest point estimate (0.01620). TabPFN's per-fold benchmark runtime was 12--15$\times$ that of LightGBM-Bag and XGBoost-Bag on this cohort.
 
 ---
 
@@ -36,6 +36,8 @@ tabpfn-low-prevalence-clinical-audit/
 │   ├── run_exp17_final_remediation.py            # Unified 9-cohort, 5-family, 12-configuration benchmark (SEED=91311)
 │   ├── run_exp17b_lrcv_nll.py                    # LogReg-CV inner-CV scoring audit (Accuracy vs. NLL)
 │   ├── run_exp17c_physionet_oof_preds.py         # Export concatenated 5-fold OOF predictions for PhysioNet-Sepsis
+│   ├── run_exp17d_physionet_tabpfn_recal.py     # Re-run the CPU-only post-hoc recalibration ablation
+│   ├── plot_fig4_aiim.py                        # Reproduce AIIM Figure 4 with the TabPFN-Cal overlay
 │   ├── analyze_exp16a.py                         # Statistical summaries for Experiment A & B
 │   ├── analyze_exp16b.py                         # Statistical summaries for external benchmark
 │   ├── analyze_exp17.py                          # Confirmatory 4-family Wilcoxon + Holm-Bonferroni & calibration tables
@@ -46,14 +48,17 @@ tabpfn-low-prevalence-clinical-audit/
 │       ├── 16a_fixed_causal_mechanisms.json      # Locked Experiment A & B outputs
 │       ├── 16b_external_clinical_benchmark.json  # Locked site-leakage & initial external audit outputs
 │       ├── 17_remediation_benchmark.json         # Locked unified 9-cohort × 12-configuration benchmark outputs
+│       ├── 17d_physionet_tabpfn_recal.json     # Locked recalibration metrics and per-fold parameters
 │       └── checkpoints_17/
-│           └── physionet_5fold_oof_preds.npz     # Locked 5-fold OOF predictions (N=19,673) for Figure 4b–c
+│           ├── physionet_5fold_oof_preds.npz    # Locked 5-fold OOF predictions (N=19,673)
+│           └── physionet_oof_fold{1..5}.npz      # Held-out row indices for Exp 17d and AIIM Figure 4
 └── manuscript/
     └── figures/
         ├── fig1_methodological_framework.{pdf,png}
         ├── fig2_pipeline_bias_audit.{pdf,png}
         ├── fig3_clinical_boundaries.{pdf,png}
-        └── fig4_calibration_icu_tradeoff.{pdf,png}
+        ├── fig4_calibration_icu_tradeoff.{pdf,png,svg}
+        └── fig4_calibration_icu_tradeoff_aiim.{pdf,png,svg}
 ```
 
 ---
@@ -74,9 +79,14 @@ pip install -r requirements.txt
 
 ---
 
-## Quick Reproduction (CPU-Only, < 30 Seconds)
+## CPU-Only Reproduction
 
-All locked experiment logs are included in `results/metrics/`, allowing immediate verification of every table, statistical test, and figure in the manuscript without re-running GPU training:
+Use the included locked results to rerun the statistical summaries and regenerate the figures without GPU training.
+For this CPU-only workflow, the tested dependencies are NumPy 1.26.4, SciPy 1.13.1, scikit-learn 1.5.2, and Matplotlib 3.8.4.
+
+```bash
+python -m pip install numpy==1.26.4 scipy==1.13.1 scikit-learn==1.5.2 matplotlib==3.8.4
+```
 
 ```bash
 # 1. Reproduce statistical analyses & confirmatory 4-family Holm-Bonferroni tests
@@ -84,9 +94,18 @@ python scripts/analyze_exp16a.py
 python scripts/analyze_exp16b.py
 python scripts/analyze_exp17.py
 
-# 2. Regenerate all four publication figures (PDF & PNG in manuscript/figures/)
+# 2. Regenerate Figures 1–3 and the AIIM version of Figure 4
 python scripts/plot_manuscript_figures.py
+python scripts/plot_fig4_aiim.py
 ```
+
+To rerun the Exp 17d calibration fits and 2,000-draw paired bootstraps on a CPU, run the following command. It uses the included OOF predictions and held-out row indices and can take several minutes. The index archives contain only `te_idx` arrays reconstructed from the public OOF labels with the original split seed (91311).
+
+```bash
+python scripts/run_exp17d_physionet_tabpfn_recal.py
+```
+
+The script regenerates `results/metrics/17d_physionet_tabpfn_recal.json` and `results/reproduction_reports/19_physionet_tabpfn_recalibration.md`.
 
 ---
 
@@ -131,10 +150,10 @@ If you find this audit framework or codebase useful in your research, please cit
 
 ```bibtex
 @article{lan2026tabpfn_audit,
-  title   = {Beyond Discrimination: Auditing Pipeline Biases and Clinical Utility of Tabular Foundation Models in Low-Prevalence Prediction},
+  title   = {When Do Tabular Foundation Models Outperform Trees in Low-Prevalence Clinical Prediction? A Methodological Audit of Resampling Artifacts, Local Recalibration, and Compute Boundaries},
   author  = {Lan, Zijie},
   year    = {2026},
-  note    = {Submitted to Journal of the American Medical Informatics Association (JAMIA)}
+  note    = {Manuscript and associated reproducibility repository}
 }
 ```
 
